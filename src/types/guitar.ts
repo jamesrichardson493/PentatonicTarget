@@ -1,0 +1,179 @@
+export type PracticeKey = 'E' | 'A' | 'C' | 'G' | 'D';
+
+export type AllKey =
+  | 'C'
+  | 'Db'
+  | 'D'
+  | 'Eb'
+  | 'E'
+  | 'F'
+  | 'Gb'
+  | 'G'
+  | 'Ab'
+  | 'A'
+  | 'Bb'
+  | 'B';
+
+export type ScaleFlavor = 'major' | 'minor' | 'hybrid';
+
+export type GuitarString = 1 | 2 | 3 | 4 | 5 | 6; // 1 = high e, 6 = low E
+
+export type ChordQuality = 'maj' | 'min' | 'dom7' | 'min7' | 'maj7' | 'pow5';
+
+export type ChordToneRole =
+  | 'R'
+  | '3'
+  | 'b3'
+  | '5'
+  | 'b7'
+  | '7'
+  | '6'
+  | '2'
+  | '4'
+  | 'b5'
+  | 'other';
+
+export type LeadTechnique =
+  | 'hammer'
+  | 'pull'
+  | 'slide-up'
+  | 'slide-down'
+  | 'bend'
+  | 'half-bend'
+  | 'micro-bend'
+  | 'vibrato'
+  | 'ghost';
+
+export interface TabNote {
+  string: GuitarString;
+  fret: number;
+  midi: number;
+  soundingMidi: number;
+  bendSemitones?: 0.5 | 1 | 2;
+  technique?: LeadTechnique;
+  isTarget?: boolean;
+  role: ChordToneRole;
+  noteName: string;
+  targetNoteName: string;
+  isCoreChordTone: boolean;
+}
+
+export interface TabStep {
+  kind: 'note' | 'rest' | 'hold';
+  notes: TabNote[];
+  durationSlots: number;
+  pick?: 'D' | 'U';
+  accent?: boolean;
+  callout?: string;
+}
+
+export interface LeadMeasure {
+  chord: string;
+  positionLabel: string;
+  stepsPerBeat: 2 | 3 | 4;
+  steps: TabStep[];
+}
+
+export interface RoutineStage {
+  stageNumber: 1 | 2 | 3 | 4;
+  title: string;
+  focusTag: string;
+  durationSec: number;
+  targetBpm: number;
+  listenFor: string;
+  coachingTip: string;
+  improvPrompt?: string;
+  measures: LeadMeasure[];
+}
+
+export type PillarId =
+  | 'chord-tone-anchors'
+  | 'approaches-bends'
+  | 'follow-changes'
+  | 'major-minor-hybrid'
+  | 'horizontal-neck'
+  | 'phrasing-space';
+
+export interface PillarMeta {
+  id: PillarId;
+  shortLabel: string;
+  title: string;
+  description: string;
+  accentHex: string;
+  codePrefix: string;
+}
+
+export interface LeadRoutine {
+  id: string;
+  code: string;
+  title: string;
+  pillar: PillarId;
+  key: PracticeKey;
+  scaleFlavor: ScaleFlavor;
+  progressionSummary: string;
+  cagedBoxes: string;
+  difficulty: 1 | 2 | 3;
+  paretoWhy: string;
+  listenForSummary: string;
+  swingDefault?: number;
+  stages: [RoutineStage, RoutineStage, RoutineStage, RoutineStage];
+}
+
+export type MetronomeSound =
+  | 'woodblock'
+  | 'studio-click'
+  | 'rim-hat'
+  | 'blues-shuffle'
+  | 'muted';
+
+export type SubdivisionMode = 'quarter' | 'eighth' | 'triplet' | 'sixteenth';
+
+export interface AutoRampConfig {
+  enabled: boolean;
+  bpmStep: 2 | 4;
+  everyBars: 4 | 8;
+}
+
+export type DroneTimbre =
+  | 'tanpura'
+  | 'power5'
+  | 'major'
+  | 'minor'
+  | 'dom7'
+  | 'follow-chords';
+
+export type DroneRegister = 'low' | 'mid' | 'full';
+
+export interface DroneConfig {
+  key: AllKey;
+  timbre: DroneTimbre;
+  register: DroneRegister;
+  warmthHz: number; // 300..3200
+  volume: number; // 0..1
+}
+
+export interface ParsedChord {
+  symbol: string;
+  rootName: string;
+  rootPitchClass: number; // 0 = C .. 11 = B
+  quality: ChordQuality;
+  coreIntervals: number[];
+}
+
+export interface RoutineRecord {
+  completedCount: number;
+  bestBpm: number;
+  lastPracticedIso: string;
+  favorite: boolean;
+  totalMinutes: number;
+}
+
+export interface ProgressState {
+  version: 1;
+  records: Record<string, RoutineRecord>;
+  streakDays: number;
+  lastPracticeDate: string | null; // YYYY-MM-DD local
+  totalSessions: number;
+  totalMinutes: number;
+  keyMinutes: Record<PracticeKey, number>;
+}
