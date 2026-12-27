@@ -51,7 +51,9 @@ export function DronePlayerPanel({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border bg-[#131922] p-4 shadow-2xl transition ${
+      className={`relative overflow-hidden rounded-2xl border bg-[#131922] shadow-2xl transition ${
+        compact ? 'p-2.5' : 'p-4'
+      } ${
         isRunning
           ? 'border-sky-400/55 shadow-[0_0_28px_rgba(56,189,248,0.16)]'
           : 'border-[#243044]'
@@ -94,33 +96,35 @@ export function DronePlayerPanel({
         <button
           type="button"
           onClick={onToggleDrone}
-          className={`rounded-xl px-3.5 py-2 font-mono text-xs font-bold transition ${
+          className={`rounded-xl font-mono text-xs font-bold transition ${
+            compact ? 'px-3 py-1.5' : 'px-3.5 py-2'
+          } ${
             isRunning
               ? 'border border-sky-400/60 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30'
               : 'bg-sky-500 text-[#0d1117] hover:bg-sky-400'
           }`}
         >
-          {isRunning ? 'Stop' : 'Start Drone'}
+          {isRunning ? 'Stop' : compact ? 'Drone' : 'Start Drone'}
         </button>
       </div>
 
       {/* 5 Pareto Key Selector */}
-      <div className="relative mt-3.5">
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-            {showAllKeys ? 'All 12 Keys' : 'Core 5 Keys (E A C G D)'}
+      <div className={compact ? 'relative mt-2.5' : 'relative mt-3.5'}>
+        <div className="mb-1 flex items-center justify-between">
+          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+            {showAllKeys ? 'All 12 Keys' : 'Core 5 Keys'}
           </span>
           <button
             type="button"
             onClick={() => setShowAllKeys((p) => !p)}
-            className="inline-flex items-center gap-0.5 font-mono text-[10px] font-medium text-sky-300 hover:text-sky-200"
+            className="inline-flex items-center gap-0.5 font-mono text-[9.5px] font-medium text-sky-300 hover:text-sky-200"
           >
             {showAllKeys ? 'Core 5' : 'All 12'}
             {showAllKeys ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </button>
         </div>
 
-        <div className={`grid gap-1.5 ${showAllKeys ? 'grid-cols-6' : 'grid-cols-5'}`}>
+        <div className={`grid gap-1 ${showAllKeys ? 'grid-cols-6' : 'grid-cols-5'}`}>
           {keyList.map((k) => {
             const active = config.key === k;
             return (
@@ -128,7 +132,9 @@ export function DronePlayerPanel({
                 key={k}
                 type="button"
                 onClick={() => onChangeConfig({ key: k })}
-                className={`rounded-lg border py-1.5 font-mono text-xs font-bold transition ${
+                className={`rounded-lg border font-mono text-xs font-bold transition ${
+                  compact ? 'py-1' : 'py-1.5'
+                } ${
                   active
                     ? 'border-sky-400 bg-sky-500/25 text-white shadow-[0_0_12px_rgba(56,189,248,0.28)]'
                     : 'border-[#253042] bg-[#0f141c] text-slate-300 hover:border-slate-500 hover:text-white'
@@ -142,11 +148,11 @@ export function DronePlayerPanel({
       </div>
 
       {/* Harmonic Flavor */}
-      <div className="relative mt-3">
-        <span className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+      <div className={compact ? 'relative mt-2' : 'relative mt-3'}>
+        <span className="mb-1 block font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-slate-400">
           Drone Flavor
         </span>
-        <div className={`grid gap-1.5 ${compact ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'}`}>
+        <div className={`grid gap-1 ${compact ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'}`}>
           {visibleTimbres.map((t) => {
             const active = config.timbre === t.id;
             return (
@@ -155,7 +161,9 @@ export function DronePlayerPanel({
                 type="button"
                 onClick={() => onChangeConfig({ timbre: t.id })}
                 title={t.hint}
-                className={`rounded-lg border px-2 py-1.5 font-mono text-[10px] font-semibold transition ${
+                className={`rounded-lg border px-1.5 font-mono text-[9.5px] font-semibold transition ${
+                  compact ? 'py-1' : 'py-1.5'
+                } ${
                   active
                     ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-100'
                     : 'border-[#253042] bg-[#0f141c] text-slate-400 hover:text-white'
@@ -169,18 +177,18 @@ export function DronePlayerPanel({
       </div>
 
       {/* Register + Warmth + Volume */}
-      <div className="relative mt-3 space-y-2.5 border-t border-[#202a3b] pt-3">
+      <div className={`relative border-t border-[#202a3b] ${compact ? 'mt-2 space-y-1.5 pt-2' : 'mt-3 space-y-2.5 pt-3'}`}>
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-slate-400">
             Register
           </span>
-          <div className="flex items-center gap-1 rounded-lg border border-[#253042] bg-[#0d1117] p-0.5">
+          <div className="flex items-center gap-0.5 rounded-lg border border-[#253042] bg-[#0d1117] p-0.5">
             {REGISTER_OPTIONS.map((reg) => (
               <button
                 key={reg.id}
                 type="button"
                 onClick={() => onChangeConfig({ register: reg.id })}
-                className={`rounded-md px-2.5 py-0.5 font-mono text-[10px] font-semibold transition ${
+                className={`rounded-md px-2 py-0.5 font-mono text-[9.5px] font-semibold transition ${
                   config.register === reg.id
                     ? 'bg-sky-500/25 text-sky-200'
                     : 'text-slate-400 hover:text-white'
@@ -192,39 +200,44 @@ export function DronePlayerPanel({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span className="w-14 font-mono text-[10px] uppercase text-slate-400">Warmth</span>
-          <input
-            type="range"
-            min={350}
-            max={2800}
-            step={50}
-            value={config.warmthHz}
-            onChange={(e) => onChangeConfig({ warmthHz: Number(e.target.value) })}
-            className="studio-slider studio-slider-sky flex-1"
-            aria-label="Drone tone warmth"
-          />
-          <span className="w-10 text-right font-mono text-[10px] text-slate-400 tabular-nums">
-            {Math.round(config.warmthHz / 100) / 10}k
-          </span>
-        </div>
+        <div className={compact ? 'grid grid-cols-2 gap-2.5' : 'space-y-2.5'}>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[9px] uppercase text-slate-400">Tone</span>
+            <input
+              type="range"
+              min={350}
+              max={2800}
+              step={50}
+              value={config.warmthHz}
+              onChange={(e) => onChangeConfig({ warmthHz: Number(e.target.value) })}
+              className="studio-slider studio-slider-sky min-w-0 flex-1"
+              aria-label="Drone tone warmth"
+            />
+            {!compact && (
+              <span className="w-8 text-right font-mono text-[9.5px] text-slate-400 tabular-nums">
+                {Math.round(config.warmthHz / 100) / 10}k
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-2.5">
-          <Volume2 className="h-3.5 w-3.5 text-sky-400" />
-          <span className="w-10 font-mono text-[10px] uppercase text-slate-400">Vol</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.02}
-            value={config.volume}
-            onChange={(e) => onChangeConfig({ volume: Number(e.target.value) })}
-            className="studio-slider studio-slider-sky flex-1"
-            aria-label="Drone volume"
-          />
-          <span className="w-10 text-right font-mono text-[10px] text-slate-400 tabular-nums">
-            {Math.round(config.volume * 100)}%
-          </span>
+          <div className="flex items-center gap-1.5">
+            <Volume2 className="h-3 w-3 shrink-0 text-sky-400" />
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={config.volume}
+              onChange={(e) => onChangeConfig({ volume: Number(e.target.value) })}
+              className="studio-slider studio-slider-sky min-w-0 flex-1"
+              aria-label="Drone volume"
+            />
+            {!compact && (
+              <span className="w-8 text-right font-mono text-[9.5px] text-slate-400 tabular-nums">
+                {Math.round(config.volume * 100)}%
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>

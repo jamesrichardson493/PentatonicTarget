@@ -16,6 +16,7 @@ interface EarCoachCardProps {
   paretoWhy?: string;
   onAuditionMidi: (midi: number) => void;
   title?: string;
+  compactStudio?: boolean;
 }
 
 export function EarCoachCard({
@@ -26,6 +27,7 @@ export function EarCoachCard({
   paretoWhy,
   onAuditionMidi,
   title = 'What to Listen For',
+  compactStudio = false,
 }: EarCoachCardProps) {
   const [selectedRole, setSelectedRole] = useState<ChordToneRole>('3');
   const selectedGuide: IntervalEarGuideItem =
@@ -41,6 +43,63 @@ export function EarCoachCard({
   };
 
   const selectedStyle = getRoleVisualStyle(selectedGuide.role);
+
+  if (compactStudio) {
+    return (
+      <div className="shrink-0 rounded-2xl border border-[#243044] bg-[#131922] px-3 py-2 shadow-xl">
+        <div className="grid items-center gap-3 md:grid-cols-[1.2fr_1fr]">
+          {/* Left: Stage listening cue */}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Ear className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <span className="font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+                What to Listen For
+              </span>
+              {improvPrompt && (
+                <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[8.5px] font-bold text-sky-300">
+                  + IMPROV
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] leading-snug text-slate-200">
+              {stageListenFor}
+            </p>
+          </div>
+
+          {/* Right: Compact interval audition pills + active explanation */}
+          <div className="min-w-0 border-t border-[#1e293b] pt-1.5 md:border-t-0 md:border-l md:pt-0 md:pl-3">
+            <div className="flex flex-wrap items-center gap-1">
+              {INTERVAL_EAR_GUIDE.map((item) => {
+                const st = getRoleVisualStyle(item.role);
+                const active = selectedGuide.role === item.role;
+                return (
+                  <button
+                    key={item.role}
+                    type="button"
+                    onClick={() => handleAuditionInterval(item)}
+                    title={`${item.name}: ${item.listenFor}`}
+                    className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition ${
+                      active
+                        ? `${st.bgClass} ${st.borderClass} ${st.textClass}`
+                        : 'border-[#253042] bg-[#0d1117] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {item.role}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 truncate text-[10.5px] text-slate-400">
+              <span className={`font-mono font-bold ${selectedStyle.textClass}`}>
+                {selectedGuide.name}
+              </span>{' '}
+              — {selectedGuide.feel}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">

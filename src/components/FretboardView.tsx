@@ -23,6 +23,7 @@ interface FretboardViewProps {
   onAuditionMidi: (midi: number) => void;
   defaultBox?: 'all' | 'two-box' | 'box1' | 'box2' | 'box3' | 'box4' | 'box5';
   compact?: boolean;
+  compactStudio?: boolean;
 }
 
 const STRINGS: GuitarString[] = [1, 2, 3, 4, 5, 6];
@@ -37,6 +38,7 @@ export function FretboardView({
   onAuditionMidi,
   defaultBox = 'two-box',
   compact = false,
+  compactStudio = false,
 }: FretboardViewProps) {
   const [selectedBox, setSelectedBox] = useState<
     'all' | 'two-box' | 'box1' | 'box2' | 'box3' | 'box4' | 'box5'
@@ -70,111 +72,138 @@ export function FretboardView({
   const nutX = 68;
   const fretW = 54;
   const width = nutX + 15 * fretW + 24;
-  const topY = compact ? 30 : 34;
-  const rowH = compact ? 25 : 29;
-  const height = topY + 5 * rowH + 34;
+  const topY = compactStudio ? 16 : compact ? 30 : 34;
+  const rowH = compactStudio ? 17.5 : compact ? 25 : 29;
+  const height = topY + 5 * rowH + (compactStudio ? 24 : 34);
 
   const fretCenterX = (fret: number) => (fret === 0 ? nutX - 18 : nutX + (fret - 0.5) * fretW);
   const stringY = (sIdx: number) => topY + sIdx * rowH;
 
   return (
-    <div className="rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">
+    <div className={`rounded-2xl border border-[#243044] bg-[#131922] shadow-xl ${compactStudio ? 'shrink-0 px-3 py-2' : 'p-4'}`}>
       {/* Header Toolbar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200">
-            Interactive Fretboard
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${compactStudio ? 'mb-1.5' : 'mb-3'}`}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-slate-200">
+            Fretboard
           </span>
-          <span className="rounded-md border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-            {activeKey} {SCALE_FLAVOR_LABELS[scaleFlavor]}
+          <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-amber-200">
+            {activeKey} {compactStudio ? scaleFlavor : SCALE_FLAVOR_LABELS[scaleFlavor]}
           </span>
           {activeChord && (
-            <span className="rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
-              Chord: {activeChord}
+            <span className="rounded border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-emerald-200">
+              {activeChord}
             </span>
+          )}
+          {compactStudio && (
+            <div className="ml-1 hidden flex-wrap items-center gap-1 lg:flex">
+              {boxes.map((b) => {
+                const isSelected = selectedBox === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setSelectedBox(b.id)}
+                    className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition ${
+                      isSelected
+                        ? b.id === 'two-box'
+                          ? 'border-amber-400/70 bg-amber-500/20 text-amber-200'
+                          : 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+                        : 'border-[#253042] bg-[#0f141c] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {b.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Degree vs Note toggle */}
           <div className="flex items-center rounded-lg border border-[#253042] bg-[#0d1117] p-0.5">
             <button
               type="button"
               onClick={() => setLabelMode('degree')}
-              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+              className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold transition ${
                 labelMode === 'degree'
                   ? 'bg-emerald-500/25 text-emerald-200'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Intervals
+              Deg
             </button>
             <button
               type="button"
               onClick={() => setLabelMode('note')}
-              className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+              className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold transition ${
                 labelMode === 'note'
                   ? 'bg-emerald-500/25 text-emerald-200'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Notes
+              Note
             </button>
           </div>
-          <span className="hidden items-center gap-1 font-mono text-[10px] text-slate-400 sm:inline-flex">
-            <Volume2 className="h-3 w-3 text-sky-400" />
-            Click any dot
-          </span>
+          {!compactStudio && (
+            <span className="hidden items-center gap-1 font-mono text-[10px] text-slate-400 sm:inline-flex">
+              <Volume2 className="h-3 w-3 text-sky-400" />
+              Click any dot
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Box Selector Pills */}
-      <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        {boxes.map((b) => {
-          const isSelected = selectedBox === b.id;
-          return (
-            <button
-              key={b.id}
-              type="button"
-              onClick={() => setSelectedBox(b.id)}
-              className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-semibold transition ${
-                isSelected
-                  ? b.id === 'two-box'
-                    ? 'border-amber-400/70 bg-amber-500/20 text-amber-200'
-                    : 'border-sky-400/70 bg-sky-500/20 text-sky-200'
-                  : 'border-[#253042] bg-[#0f141c] text-slate-400 hover:text-white'
-              }`}
-            >
-              {b.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Box Selector Pills (shown in full view only; in compactStudio they live inline in header!) */}
+      {!compactStudio && (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            {boxes.map((b) => {
+              const isSelected = selectedBox === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setSelectedBox(b.id)}
+                  className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-semibold transition ${
+                    isSelected
+                      ? b.id === 'two-box'
+                        ? 'border-amber-400/70 bg-amber-500/20 text-amber-200'
+                        : 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+                      : 'border-[#253042] bg-[#0f141c] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Legend */}
-      <div className="mb-2.5 flex flex-wrap items-center gap-3 text-[10px] font-mono text-slate-400">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> R (Root)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> 3 / b3 (Soul/Color)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-sky-400" /> 5th (Anchor)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-violet-400" /> b7 (Blues pull)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full border border-slate-500 bg-slate-700" /> Scale tone
-        </span>
-      </div>
+          <div className="mb-2.5 flex flex-wrap items-center gap-3 text-[10px] font-mono text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> R (Root)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> 3 / b3 (Soul/Color)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-sky-400" /> 5th (Anchor)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-violet-400" /> b7 (Blues pull)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full border border-slate-500 bg-slate-700" /> Scale tone
+            </span>
+          </div>
+        </>
+      )}
 
       {/* SVG Neck */}
-      <div className="overflow-x-auto pb-1">
+      <div className="overflow-x-auto">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="min-w-[780px] w-full select-none"
+          className={`w-full select-none ${compactStudio ? 'h-auto max-h-[118px]' : 'min-w-[780px]'}`}
           role="img"
           aria-label={`Guitar fretboard in ${activeKey} ${scaleFlavor}`}
         >
@@ -306,7 +335,17 @@ export function FretboardView({
               const y = stringY(sIdx);
               const label = labelMode === 'degree' ? role : midiToNoteName(midi, preferFlats);
 
-              const r = isSoundingNow ? 12.5 : isCore ? 10.5 : 8.5;
+              const r = compactStudio
+                ? isSoundingNow
+                  ? 8.5
+                  : isCore
+                  ? 7.5
+                  : 6.2
+                : isSoundingNow
+                ? 12.5
+                : isCore
+                ? 10.5
+                : 8.5;
               const opacity = isSoundingNow ? 1 : inBox ? (isCore ? 0.98 : 0.72) : 0.2;
 
               return (
@@ -318,18 +357,18 @@ export function FretboardView({
                   style={{ cursor: 'pointer' }}
                 >
                   {isSoundingNow && (
-                    <circle r={17} fill="none" stroke="#fde68a" strokeWidth="2" opacity="0.85" />
+                    <circle r={compactStudio ? 12 : 17} fill="none" stroke="#fde68a" strokeWidth="2" opacity="0.85" />
                   )}
                   <circle
                     r={r}
                     fill={isCore ? style.fillHex : '#1e293b'}
                     stroke={isSoundingNow ? '#ffffff' : isCore ? style.strokeHex : '#64748b'}
-                    strokeWidth={isSoundingNow ? 2.2 : isCore ? 1.5 : 1}
+                    strokeWidth={isSoundingNow ? 2 : isCore ? 1.3 : 1}
                   />
                   <text
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fontSize={label.length >= 2 ? '8.5' : '9.5'}
+                    fontSize={compactStudio ? (label.length >= 2 ? '6.8' : '7.5') : label.length >= 2 ? '8.5' : '9.5'}
                     fontFamily="JetBrains Mono, monospace"
                     fontWeight="800"
                     fill={isCore ? '#0d1117' : '#e2e8f0'}
