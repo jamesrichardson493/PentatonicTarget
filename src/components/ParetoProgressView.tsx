@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
-import { Award, Download, Flame, Sparkles, Upload } from 'lucide-react';
-import type { LeadRoutine, ProgressState } from '../types/guitar';
+import { CheckCircle2, Clock, Download, Flame, Sparkles, Trophy, Upload } from 'lucide-react';
+import type { ProgressState } from '../types/guitar';
 import { PILLARS, PRACTICE_KEYS } from '../music/theory';
+import { ALL_LESSONS, getLessonById } from '../data/routines';
 import { exportProgressJson, importProgressJson } from '../utils/storage';
+import { formatTimeMMSS } from '../audio/metronomeMath';
 
 interface ParetoProgressViewProps {
-  routines: LeadRoutine[];
   progress: ProgressState;
   onImportProgress: (next: ProgressState) => void;
+  onSelectLessonId: (lessonId: string) => void;
 }
 
 const PARETO_LAWS = [
@@ -44,21 +46,24 @@ const PARETO_LAWS = [
 ];
 
 export function ParetoProgressView({
-  routines,
   progress,
   onImportProgress,
+  onSelectLessonId,
 }: ParetoProgressViewProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const maxKeyMins = Math.max(10, ...PRACTICE_KEYS.map((k) => progress.keyMinutes[k] ?? 0));
+  const completedSet = new Set(progress.completedLessonIds);
+  const masteredCount = ALL_LESSONS.filter((l) => completedSet.has(l.id)).length;
+  const totalMinutes = Math.round(progress.totalPracticeSec / 60);
+  const fastestPb = Object.values(progress.personalBests).reduce((a, b) => Math.max(a, b), 0);
 
   const handleExport = () => {
     const blob = new Blob([exportProgressJson(progress)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'pentatonic-target-progress.json';
+    a.download = `pentatonic-target-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setStatusMsg('Backup exported.');
@@ -72,7 +77,7 @@ export function ParetoProgressView({
       const text = await file.text();
       const imported = importProgressJson(text);
       onImportProgress(imported);
-      setStatusMsg('Progress restored successfully.');
+      setStatusMsg(`Restored ${imported.completedLessonIds.length} mastered lessons.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Failed to import backup.');
     }
@@ -80,50 +85,54 @@ export function ParetoProgressView({
     window.setTimeout(() => setStatusMsg(null), 3000);
   };
 
-  const completedRoutines = routines.filter(
-    (r) => (progress.records[r.id]?.completedCount ?? 0) > 0
-  ).length;
-
   return (
     <div className="space-y-5">
       {/* Top KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">
-          <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            <Flame className="h-4 w-4 text-amber-400" />
-            Practice Streak
+          <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Lessons Mastered</span>
+            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-white tabular-nums">
-            {progress.streakDays} <span className="text-sm font-normal text-slate-400">days</span>
+            {masteredCount}
+            <span className="text-base font-normal text-slate-500"> / {ALL_LESSONS.length}</span>
           </div>
         </div>
 
         <div className="rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">
-          <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Total Sessions
+          <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Practice Time</span>
+            <Clock className="h-4 w-4 text-sky-400" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-sky-300 tabular-nums">
-            {progress.totalSessions}
+            {totalMinutes} <span className="text-sm font-normal text-slate-400">min</span>
           </div>
         </div>
 
         <div className="rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">
-          <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Minutes Focused
-          </div>
-          <div className="mt-2 font-mono text-3xl font-bold text-emerald-300 tabular-nums">
-            {progress.totalMinutes}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">
-          <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            <Award className="h-4 w-4 text-emerald-400" />
-            Routines Unlocked
+          <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Daily Streak</span>
+            <Flame className="h-4 w-4 text-amber-400" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-white tabular-nums">
-            {completedRoutines}
-            <span className="text-base font-normal text-slate-500"> / {routines.length}</span>
+            {progress.streakDays}{' '}
+            <span className="text-sm font-normal text-slate-400">
+              {progress.streakDays === 1 ? 'day' : 'days'}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">
+          <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Fastest PB</span>
+            <Trophy className="h-4 w-4 text-emerald-400" />
+          </div>
+          <div className="mt-2 font-mono text-3xl font-bold text-emerald-300 tabular-nums">
+            {fastestPb || '—'}
+            {fastestPb > 0 && (
+              <span className="ml-1 text-sm font-normal text-slate-400">BPM</span>
+            )}
           </div>
         </div>
       </div>
@@ -151,22 +160,25 @@ export function ParetoProgressView({
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="rounded-2xl border border-[#243044] bg-[#131922] p-5 shadow-xl">
           <h3 className="mb-3 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200">
-            Core 5-Key Balance (E · A · C · G · D)
+            Core 5-Key Mastery (E · A · C · G · D)
           </h3>
           <div className="space-y-3">
             {PRACTICE_KEYS.map((k) => {
-              const mins = progress.keyMinutes[k] ?? 0;
-              const pct = Math.min(100, Math.round((mins / maxKeyMins) * 100));
+              const inKey = ALL_LESSONS.filter((l) => l.key === k);
+              const done = inKey.filter((l) => completedSet.has(l.id)).length;
+              const pct = inKey.length > 0 ? Math.round((done / inKey.length) * 100) : 0;
               return (
                 <div key={k} className="space-y-1">
                   <div className="flex items-center justify-between font-mono text-xs">
                     <span className="font-bold text-sky-300">Key of {k}</span>
-                    <span className="text-slate-400 tabular-nums">{mins} min</span>
+                    <span className="text-slate-400 tabular-nums">
+                      {done} / {inKey.length} lessons
+                    </span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-[#0d1117]">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all"
-                      style={{ width: `${mins === 0 ? 2 : pct}%` }}
+                      style={{ width: `${done === 0 ? 0 : Math.max(3, pct)}%` }}
                     />
                   </div>
                 </div>
@@ -177,12 +189,12 @@ export function ParetoProgressView({
 
         <div className="rounded-2xl border border-[#243044] bg-[#131922] p-5 shadow-xl">
           <h3 className="mb-3 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200">
-            6-Pillar Mastery
+            6-Pillar Mastery (6 × 16 Lessons)
           </h3>
           <div className="space-y-3">
             {PILLARS.map((p) => {
-              const inPillar = routines.filter((r) => r.pillar === p.id);
-              const done = inPillar.filter((r) => (progress.records[r.id]?.completedCount ?? 0) > 0).length;
+              const inPillar = ALL_LESSONS.filter((l) => l.pillar === p.id);
+              const done = inPillar.filter((l) => completedSet.has(l.id)).length;
               const pct = inPillar.length > 0 ? Math.round((done / inPillar.length) * 100) : 0;
               return (
                 <div key={p.id} className="space-y-1">
@@ -195,7 +207,10 @@ export function ParetoProgressView({
                   <div className="h-2.5 overflow-hidden rounded-full bg-[#0d1117]">
                     <div
                       className="h-full rounded-full transition-all"
-                      style={{ width: `${pct === 0 ? 2 : pct}%`, backgroundColor: p.accentHex }}
+                      style={{
+                        width: `${done === 0 ? 0 : Math.max(3, pct)}%`,
+                        backgroundColor: p.accentHex,
+                      }}
                     />
                   </div>
                 </div>
@@ -205,6 +220,53 @@ export function ParetoProgressView({
         </div>
       </div>
 
+      {/* Recent Practice Log */}
+      <section className="rounded-2xl border border-[#243044] bg-[#131922] p-5 shadow-xl">
+        <h3 className="mb-3 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200">
+          Recent Practice Log
+        </h3>
+        {progress.sessions.length === 0 ? (
+          <p className="text-xs text-slate-400">
+            Practice a single lesson and check it off as mastered to start building your practice log.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#1e293b]">
+            {progress.sessions.slice(0, 12).map((session) => {
+              const lesson = getLessonById(session.lessonId);
+              return (
+                <div
+                  key={session.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-[#0d1117] px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                      {session.lessonId}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onSelectLessonId(session.lessonId)}
+                      className="font-semibold text-white transition hover:text-amber-300"
+                    >
+                      {lesson ? lesson.title : session.lessonId}
+                    </button>
+                    {session.completedFull && (
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-emerald-300">
+                        Mastered
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-4 font-mono text-[11px] text-slate-400 tabular-nums">
+                    <span>{formatTimeMMSS(session.durationSec)}</span>
+                    <span className="text-sky-300">{session.maxBpm} BPM</span>
+                    <span>{session.dateIso}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* Backup Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#243044] bg-[#131922] p-4 shadow-xl">
         <div>
@@ -212,13 +274,11 @@ export function ParetoProgressView({
             Local-First Backup
           </h3>
           <p className="text-xs text-slate-400">
-            All streaks, favorites, and personal best BPMs stay in your browser.
+            All streaks, mastered lessons, favorites, and personal best BPMs stay in your browser.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {statusMsg && (
-            <span className="font-mono text-xs text-emerald-300">{statusMsg}</span>
-          )}
+          {statusMsg && <span className="font-mono text-xs text-emerald-300">{statusMsg}</span>}
           <button
             type="button"
             onClick={handleExport}

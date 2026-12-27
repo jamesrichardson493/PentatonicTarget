@@ -160,20 +160,49 @@ export interface ParsedChord {
   coreIntervals: number[];
 }
 
-export interface RoutineRecord {
-  completedCount: number;
-  bestBpm: number;
-  lastPracticedIso: string;
-  favorite: boolean;
-  totalMinutes: number;
+export interface SingleLesson {
+  id: string; // Stable stage ID, e.g. 'CT-01-S1'
+  lessonNumber: number; // 1..96 sequential curriculum order
+  moduleId: string; // Parent code, e.g. 'CT-01'
+  moduleKeyId: string; // Parent routine.id, e.g. 'ct-01'
+  moduleTitle: string;
+  moduleSubtitle: string; // progressionSummary
+  partNumber: 1 | 2 | 3 | 4;
+  pillar: PillarId;
+  key: PracticeKey;
+  scaleFlavor: ScaleFlavor;
+  progressionSummary: string;
+  cagedBoxes: string;
+  difficulty: 1 | 2 | 3;
+  title: string;
+  targetBpm: number;
+  recommendedDurationSec: number;
+  swingDefault?: number;
+  focusTag: string;
+  listenFor: string;
+  coachingTip: string;
+  improvPrompt?: string;
+  paretoWhy: string;
+  measures: LeadMeasure[];
+}
+
+export interface PracticeSessionRecord {
+  id: string;
+  lessonId: string;
+  dateIso: string; // YYYY-MM-DD local
+  timestamp: number;
+  durationSec: number;
+  maxBpm: number;
+  completedFull: boolean;
 }
 
 export interface ProgressState {
   version: 1;
-  records: Record<string, RoutineRecord>;
+  personalBests: Record<string, number>; // Keyed by lesson.id
+  completedLessonIds: string[]; // Check-off source of truth
+  favoriteLessonIds: string[];
+  totalPracticeSec: number;
+  sessions: PracticeSessionRecord[];
   streakDays: number;
   lastPracticeDate: string | null; // YYYY-MM-DD local
-  totalSessions: number;
-  totalMinutes: number;
-  keyMinutes: Record<PracticeKey, number>;
 }

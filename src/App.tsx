@@ -1,24 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, BookOpen, Guitar, Radio, Sparkles } from 'lucide-react';
+import { BarChart3, BookOpen, CheckCircle2, Guitar, Radio, Sparkles } from 'lucide-react';
 import type {
   AutoRampConfig,
   DroneConfig,
-  LeadRoutine,
   MetronomeSound,
   ProgressState,
+  SingleLesson,
   SubdivisionMode,
 } from './types/guitar';
-import { ALL_ROUTINES } from './data/routines';
+import {
+  ALL_LESSONS,
+  getLessonById,
+  getNextLesson,
+  getPrevLesson,
+  pickNextLesson,
+} from './data/routines';
 import { LeadPracticeAudioEngine } from './audio/LeadPracticeAudioEngine';
 import { clampBpm } from './audio/metronomeMath';
 import {
   loadProgress,
-  recordSessionCompletion,
+  recordLessonSession,
   saveProgress,
-  toggleFavorite,
+  toggleFavoriteLesson,
+  toggleLessonCompleted,
+  updateLessonPersonalBest,
 } from './utils/storage';
 import { PracticeStudio } from './components/PracticeStudio';
-import { RoutineLibrary } from './components/RoutineLibrary';
+import { LessonLibrary } from './components/LessonLibrary';
 import { DroneScaleLab } from './components/DroneScaleLab';
 import { ParetoProgressView } from './components/ParetoProgressView';
 
@@ -33,21 +41,21 @@ export function App() {
 
   const [tab, setTab] = useState<AppTab>('studio');
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
-  const [activeRoutineId, setActiveRoutineId] = useState<string>(ALL_ROUTINES[0].id);
-  const [stageIndex, setStageIndex] = useState<number>(0);
+  const [activeLessonId, setActiveLessonId] = useState<string>(() => pickNextLesson(loadProgress()).id);
 
-  const activeRoutine = useMemo(
-    () => ALL_ROUTINES.find((r) => r.id === activeRoutineId) ?? ALL_ROUTINES[0],
-    [activeRoutineId]
+  const activeLesson = useMemo(
+    () => getLessonById(activeLessonId) ?? ALL_LESSONS[0],
+    [activeLessonId]
   );
-  const activeStage = activeRoutine.stages[stageIndex];
+  const prevLesson = useMemo(() => getPrevLesson(activeLesson.id), [activeLesson.id]);
+  const nextLesson = useMemo(() => getNextLesson(activeLesson.id), [activeLesson.id]);
 
   // Shared audio state
-  const [bpm, setBpm] = useState<number>(activeStage.targetBpm);
+  const [bpm, setBpm] = useState<number>(activeLesson.targetBpm);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [sound, setSound] = useState<MetronomeSound>('woodblock');
   const [subdivision, setSubdivision] = useState<SubdivisionMode>('eighth');
-  const [swingAmount, setSwingAmount] = useState<number>(activeRoutine.swingDefault ?? 0);
+  const [swingAmount, setSwingAmount] = useState<number>(activeLesson.swingDefault ?? 0);
   const [countInEnabled, setCountInEnabled] = useState<boolean>(true);
   const [enableGuitarRef, setEnableGuitarRef] = useState<boolean>(true);
   const [metronomeVolume, setMetronomeVolume] = useState<number>(0.72);
@@ -62,7 +70,7 @@ export function App() {
   // Drone state
   const [droneRunning, setDroneRunning] = useState<boolean>(false);
   const [droneConfig, setDroneConfig] = useState<DroneConfig>({
-    key: activeRoutine.key,
+    key: activeLesson.key,
     timbre: 'power5',
     register: 'mid',
     warmthHz: 1150,
@@ -86,18 +94,18 @@ export function App() {
     };
   }, [engine]);
 
-  // Sync measures + subdivision when stage or tab changes
+  // Sync measures + subdivision when lesson or tab changes
   useEffect(() => {
     if (tab === 'lab') {
       engine.setMeasures([]);
     } else {
-      engine.setMeasures(activeStage.measures);
-      const spb = activeStage.measures[0]?.stepsPerBeat ?? 2;
+      engine.setMeasures(activeLesson.measures);
+      const spb = activeLesson.measures[0]?.stepsPerBeat ?? 2;
       setSubdivision(spb === 3 ? 'triplet' : spb === 4 ? 'sixteenth' : 'eighth');
     }
     setLoopBarIndex(null);
     engine.setLoopBarIndex(null);
-  }, [engine, activeStage, tab]);
+  }, [engine, activeLesson, tab]);
 
   useEffect(() => {
     engine.setBpm(bpm);
@@ -161,29 +169,27 @@ export function App() {
     [engine]
   );
 
-  const handleSelectRoutine = useCallback(
-    (routine: LeadRoutine) => {
+  const handleSelectLesson = useCallback(
+    (lesson: SingleLesson) => {
       engine.stop();
       setIsPlaying(false);
-      setActiveRoutineId(routine.id);
-      setStageIndex(0);
-      setBpm(routine.stages[0].targetBpm);
-      setSwingAmount(routine.swingDefault ?? 0);
-      handleDroneConfigChange({ key: routine.key });
+      setActiveLessonId(lesson.id);
+      setBpm(lesson.targetBpm);
+      setSwingAmount(lesson.swingDefault ?? 0);
+      setLoopBarIndex(null);
+      engine.setLoopBarIndex(null);
+      handleDroneConfigChange({ key: lesson.key });
       setTab('studio');
     },
     [engine, handleDroneConfigChange]
   );
 
-  const handleSelectStage = useCallback(
-    (idx: number) => {
-      setStageIndex(idx);
-      const nextStage = activeRoutine.stages[idx];
-      if (nextStage) {
-        setBpm(nextStage.targetBpm);
-      }
+  const handleSelectLessonById = useCallback(
+    (lessonId: string) => {
+      const lesson = getLessonById(lessonId);
+      if (lesson) handleSelectLesson(lesson);
     },
-    [activeRoutine]
+    [handleSelectLesson]
   );
 
   const handleLoopBarChange = useCallback(
@@ -205,20 +211,36 @@ export function App() {
     [engine, guitarVolume]
   );
 
-  const handleToggleFavorite = useCallback((id: string) => {
-    setProgress((prev) => toggleFavorite(prev, id));
+  const handleToggleFavorite = useCallback((lessonId: string) => {
+    setProgress((prev) => toggleFavoriteLesson(prev, lessonId));
   }, []);
 
-  const handleCompleteSession = useCallback(
-    (minutesPracticed: number) => {
-      setProgress((prev) =>
-        recordSessionCompletion(prev, activeRoutine, bpm, minutesPracticed)
-      );
+  const handleToggleCompleted = useCallback((lessonId: string) => {
+    setProgress((prev) => toggleLessonCompleted(prev, lessonId));
+  }, []);
+
+  const handleSavePersonalBest = useCallback(
+    (nextBpm: number) => {
+      setProgress((prev) => updateLessonPersonalBest(prev, activeLesson.id, nextBpm));
     },
-    [activeRoutine, bpm]
+    [activeLesson.id]
   );
 
-  // Global keyboard shortcuts
+  const handleLogSession = useCallback(
+    (params: { durationSec: number; maxBpm: number; markCompleted: boolean }) => {
+      setProgress((prev) =>
+        recordLessonSession(prev, {
+          lessonId: activeLesson.id,
+          durationSec: params.durationSec,
+          maxBpm: params.maxBpm,
+          markCompleted: params.markCompleted,
+        })
+      );
+    },
+    [activeLesson.id]
+  );
+
+  // Global keyboard shortcuts (C, ArrowLeft, ArrowRight live in PracticeStudio)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -252,11 +274,15 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleTogglePlay, handleToggleDrone, handleRestart]);
 
-  const activeRec = progress.records[activeRoutine.id];
+  const masteredCount = useMemo(
+    () =>
+      ALL_LESSONS.filter((l) => progress.completedLessonIds.includes(l.id)).length,
+    [progress.completedLessonIds]
+  );
 
   const NAV_ITEMS: { id: AppTab; label: string; icon: React.ReactNode }[] = [
     { id: 'studio', label: 'Practice Studio', icon: <Guitar className="h-4 w-4" /> },
-    { id: 'library', label: '24 Routines', icon: <BookOpen className="h-4 w-4" /> },
+    { id: 'library', label: `${ALL_LESSONS.length} Lessons`, icon: <BookOpen className="h-4 w-4" /> },
     { id: 'lab', label: 'Drone & Scale Lab', icon: <Radio className="h-4 w-4" /> },
     { id: 'progress', label: '80/20 & Progress', icon: <BarChart3 className="h-4 w-4" /> },
   ];
@@ -313,13 +339,17 @@ export function App() {
             })}
           </nav>
 
-          {/* Compact Status + Shortcut Chip */}
+          {/* Compact Mastered + Drone Status Chips */}
           <div className="hidden items-center gap-2 lg:flex">
-            {isStudio && (
-              <span className="font-mono text-[9.5px] text-slate-500">
-                Space · D Drone · R Reset · M Mute · ↑/↓ BPM
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() => setTab('progress')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10.5px] font-bold text-emerald-200 transition hover:bg-emerald-500/20 tabular-nums"
+              title="View mastery breakdown"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {masteredCount}/{ALL_LESSONS.length} Mastered
+            </button>
             <button
               type="button"
               onClick={handleToggleDrone}
@@ -349,8 +379,10 @@ export function App() {
       >
         {tab === 'studio' && (
           <PracticeStudio
-            routine={activeRoutine}
-            stageIndex={stageIndex}
+            lesson={activeLesson}
+            totalLessonCount={ALL_LESSONS.length}
+            prevLesson={prevLesson}
+            nextLesson={nextLesson}
             engine={engine}
             bpm={bpm}
             isPlaying={isPlaying}
@@ -365,10 +397,11 @@ export function App() {
             loopBarIndex={loopBarIndex}
             droneConfig={droneConfig}
             droneRunning={droneRunning}
-            isFavorite={Boolean(activeRec?.favorite)}
-            bestBpm={activeRec?.bestBpm ?? 0}
-            completedCount={activeRec?.completedCount ?? 0}
-            onSelectStage={handleSelectStage}
+            isCompleted={progress.completedLessonIds.includes(activeLesson.id)}
+            isFavorite={progress.favoriteLessonIds.includes(activeLesson.id)}
+            personalBestBpm={progress.personalBests[activeLesson.id] ?? 0}
+            onBack={() => setTab('library')}
+            onSelectLesson={handleSelectLesson}
             onTogglePlay={handleTogglePlay}
             onBpmChange={setBpm}
             onSoundChange={setSound}
@@ -383,18 +416,20 @@ export function App() {
             onRestart={handleRestart}
             onToggleDrone={handleToggleDrone}
             onDroneConfigChange={handleDroneConfigChange}
-            onToggleFavorite={() => handleToggleFavorite(activeRoutine.id)}
-            onCompleteSession={handleCompleteSession}
+            onToggleCompleted={() => handleToggleCompleted(activeLesson.id)}
+            onToggleFavorite={() => handleToggleFavorite(activeLesson.id)}
+            onSavePersonalBest={handleSavePersonalBest}
+            onLogSession={handleLogSession}
             onAuditionMidi={handleAuditionMidi}
           />
         )}
 
         {tab === 'library' && (
-          <RoutineLibrary
-            routines={ALL_ROUTINES}
+          <LessonLibrary
             progress={progress}
-            activeRoutineId={activeRoutine.id}
-            onSelectRoutine={handleSelectRoutine}
+            activeLessonId={activeLesson.id}
+            onSelectLesson={handleSelectLesson}
+            onToggleCompleted={handleToggleCompleted}
             onToggleFavorite={handleToggleFavorite}
           />
         )}
@@ -428,9 +463,9 @@ export function App() {
 
         {tab === 'progress' && (
           <ParetoProgressView
-            routines={ALL_ROUTINES}
             progress={progress}
             onImportProgress={setProgress}
+            onSelectLessonId={handleSelectLessonById}
           />
         )}
       </main>
@@ -439,6 +474,8 @@ export function App() {
       {!isStudio && (
         <footer className="mx-auto max-w-[1480px] border-t border-[#1c2535] px-4 py-4 text-center font-mono text-[10px] text-slate-500">
           Shortcuts: <kbd className="rounded bg-[#1a2230] px-1.5 py-0.5 text-slate-300">Space</kbd> Play/Stop ·{' '}
+          <kbd className="rounded bg-[#1a2230] px-1.5 py-0.5 text-slate-300">C</kbd> Mastered ·{' '}
+          <kbd className="rounded bg-[#1a2230] px-1.5 py-0.5 text-slate-300">←/→</kbd> Prev/Next ·{' '}
           <kbd className="rounded bg-[#1a2230] px-1.5 py-0.5 text-slate-300">D</kbd> Drone ·{' '}
           <kbd className="rounded bg-[#1a2230] px-1.5 py-0.5 text-slate-300">R</kbd> Restart ·{' '}
           <kbd className="rounded bg-[#1a2230] px-1.5 py-0.5 text-slate-300">M</kbd> Mute Click ·{' '}
