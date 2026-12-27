@@ -3,57 +3,122 @@ import {
   createEmptyProgress,
   exportProgressJson,
   importProgressJson,
-  pickParetoRecommendedRoutine,
-  recordSessionCompletion,
-  toggleFavorite,
+  mergeProgress,
+  recordLessonSession,
+  toggleFavoriteLesson,
+  toggleLessonCompleted,
+  updateLessonPersonalBest,
 } from '../storage';
-import { ALL_ROUTINES } from '../../data/routines';
 
-describe('storage & Pareto daily picker', () => {
-  it('records completions, increments streaks, and tracks key minutes', () => {
+describe('storage & single-lesson migration', () => {
+  it('toggles mastery check-off, increments streak on check-on, and preserves streak on uncheck', () => {
     let state = createEmptyProgress();
-    const ct01 = ALL_ROUTINES[0];
 
-    state = recordSessionCompletion(state, ct01, 88, 10, '2026-12-24');
+    state = toggleLessonCompleted(state, 'CT-01-S1', new Date('2026-12-26T12:00:00'));
+    expect(state.completedLessonIds).toEqual(['CT-01-S1']);
     expect(state.streakDays).toBe(1);
-    expect(state.totalSessions).toBe(1);
-    expect(state.totalMinutes).toBe(10);
-    expect(state.keyMinutes[ct01.key]).toBe(10);
-    expect(state.records[ct01.id].bestBpm).toBe(88);
+    expect(state.lastPracticeDate).toBe('2026-12-26');
 
     // Consecutive day bumps streak
-    state = recordSessionCompletion(state, ct01, 96, 10, '2026-12-25');
+    state = toggleLessonCompleted(state, 'CT-01-S2', new Date('2026-12-27T12:00:00'));
+    expect(state.completedLessonIds).toEqual(['CT-01-S1', 'CT-01-S2']);
     expect(state.streakDays).toBe(2);
-    expect(state.records[ct01.id].bestBpm).toBe(96);
-    expect(state.records[ct01.id].completedCount).toBe(2);
 
-    // Same day keeps streak steady
-    state = recordSessionCompletion(state, ct01, 90, 5, '2026-12-25');
+    // Unchecking preserves streakDays and lastPracticeDate
+    state = toggleLessonCompleted(state, 'CT-01-S1', new Date('2026-12-27T13:00:00'));
+    expect(state.completedLessonIds).toEqual(['CT-01-S2']);
     expect(state.streakDays).toBe(2);
-    expect(state.records[ct01.id].bestBpm).toBe(96); // retains max PB
+    expect(state.lastPracticeDate).toBe('2026-12-27');
   });
 
-  it('toggles favorites and round-trips JSON export/import', () => {
+  it('tracks favorites, monotonic personal bests, and lesson sessions', () => {
     let state = createEmptyProgress();
-    state = toggleFavorite(state, 'ct-02');
-    expect(state.records['ct-02'].favorite).toBe(true);
+    state = toggleFavoriteLesson(state, 'AP-01-S3');
+    expect(state.favoriteLessonIds).toEqual(['AP-01-S3']);
 
-    const json = exportProgressJson(state);
-    const restored = importProgressJson(json);
-    expect(restored.records['ct-02'].favorite).toBe(true);
-    expect(restored.version).toBe(1);
+    state = updateLessonPersonalBest(state, 'AP-01-S3', 92);
+    state = updateLessonPersonalBest(state, 'AP-01-S3', 84); // lower does not overwrite
+    expect(state.personalBests['AP-01-S3']).toBe(92);
+
+    // Logging session with markCompleted=false logs time & PB without checking off
+    state = recordLessonSession(state, {
+      lessonId: 'AP-01-S3',
+      durationSec: 65,
+      maxBpm: 98,
+      markCompleted: false,
+      now: new Date('2026-12-27T14:00:00'),
+    });
+    expect(state.totalPracticeSec).toBe(65);
+    expect(state.personalBests['AP-01-S3']).toBe(98);
+    expect(state.completedLessonIds).toEqual([]);
+    expect(state.sessions).toHaveLength(1);
+
+    // Logging with markCompleted=true checks off
+    state = recordLessonSession(state, {
+      lessonId: 'AP-01-S3',
+      durationSec: 40,
+      maxBpm: 100,
+      markCompleted: true,
+      now: new Date('2026-12-27T14:05:00'),
+    });
+    expect(state.totalPracticeSec).toBe(105);
+    expect(state.completedLessonIds).toEqual(['AP-01-S3']);
+    expect(state.sessions[0].completedFull).toBe(true);
   });
 
-  it('recommends least-practiced keys via Pareto picker', () => {
-    let state = createEmptyProgress();
-    const firstPick = pickParetoRecommendedRoutine(ALL_ROUTINES, state);
-    expect(firstPick.pillar).toBe('chord-tone-anchors');
+  it('migrates legacy completedRoutineIds, favoriteRoutineIds, and sessions[].routineId', () => {
+    const migrated = mergeProgress({
+      completedRoutineIds: ['CT-01'],
+      favoriteRoutineIds: ['ap-02'],
+      sessions: [{ routineId: 'ch-01', durationSec: 180, maxBpm: 90, completedFull: true, timestamp: 123 }],
+      totalPracticeSec: 180,
+      streakDays: 3,
+      lastPracticeDate: '2026-12-26',
+    });
 
-    // Heavily practice all E routines
-    for (const r of ALL_ROUTINES.filter((item) => item.key === 'E')) {
-      state = recordSessionCompletion(state, r, 100, 30, '2026-12-25');
-    }
-    const nextPick = pickParetoRecommendedRoutine(ALL_ROUTINES, state);
-    expect(nextPick.key).not.toBe('E');
+    expect(migrated.completedLessonIds).toEqual(['CT-01-S1', 'CT-01-S2', 'CT-01-S3', 'CT-01-S4']);
+    expect(migrated.favoriteLessonIds).toEqual(['AP-02-S1']);
+    expect(migrated.sessions[0].lessonId).toBe('CH-01-S1');
+    expect(migrated.streakDays).toBe(3);
+  });
+
+  it('migrates previous PentatonicTarget records schema and never re-expands empty completedLessonIds', () => {
+    const fromOldRecords = mergeProgress({
+      records: {
+        'ct-01': { completedCount: 2, bestBpm: 96, favorite: true, totalMinutes: 20 },
+      },
+      totalMinutes: 20,
+      streakDays: 2,
+      lastPracticeDate: '2026-12-26',
+    });
+    expect(fromOldRecords.completedLessonIds).toEqual([
+      'CT-01-S1',
+      'CT-01-S2',
+      'CT-01-S3',
+      'CT-01-S4',
+    ]);
+    expect(fromOldRecords.favoriteLessonIds).toEqual(['CT-01-S1']);
+    expect(fromOldRecords.personalBests['CT-01-S1']).toBe(96);
+    expect(fromOldRecords.totalPracticeSec).toBe(1200);
+
+    // CRITICAL: empty array completedLessonIds MUST prevent re-expanding legacy data
+    const uncheckedAll = mergeProgress({
+      completedLessonIds: [],
+      completedRoutineIds: ['CT-01'],
+      records: {
+        'ct-01': { completedCount: 2, bestBpm: 96, favorite: false, totalMinutes: 20 },
+      },
+    });
+    expect(uncheckedAll.completedLessonIds).toEqual([]);
+  });
+
+  it('round-trips JSON export and import cleanly', () => {
+    let state = createEmptyProgress();
+    state = toggleLessonCompleted(state, 'CT-02-S1', new Date('2026-12-27T10:00:00'));
+    state = toggleFavoriteLesson(state, 'CT-02-S1');
+
+    const restored = importProgressJson(exportProgressJson(state));
+    expect(restored.completedLessonIds).toEqual(['CT-02-S1']);
+    expect(restored.favoriteLessonIds).toEqual(['CT-02-S1']);
   });
 });
