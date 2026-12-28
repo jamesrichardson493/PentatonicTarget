@@ -3,7 +3,7 @@ import { CheckCircle2, Clock, Download, Flame, Sparkles, Trophy, Upload } from '
 import type { ProgressState } from '../types/guitar';
 import { PILLARS, PRACTICE_KEYS } from '../music/theory';
 import { ALL_LESSONS, getLessonById } from '../data/routines';
-import { exportProgressJson, importProgressJson } from '../utils/storage';
+import { exportProgressJson, importAndMergeProgressJson } from '../utils/storage';
 import { formatTimeMMSS } from '../audio/metronomeMath';
 
 interface ParetoProgressViewProps {
@@ -75,9 +75,12 @@ export function ParetoProgressView({
     if (!file) return;
     try {
       const text = await file.text();
-      const imported = importProgressJson(text);
-      onImportProgress(imported);
-      setStatusMsg(`Restored ${imported.completedLessonIds.length} mastered lessons.`);
+      const merged = importAndMergeProgressJson(progress, text);
+      const added = merged.completedLessonIds.length - progress.completedLessonIds.length;
+      onImportProgress(merged);
+      setStatusMsg(
+        `Merged: ${merged.completedLessonIds.length} mastered lessons (+${Math.max(0, added)} new).`
+      );
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Failed to import backup.');
     }
@@ -293,7 +296,7 @@ export function ParetoProgressView({
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#2c3a50] bg-[#192231] px-3 py-2 font-mono text-xs font-semibold text-slate-200 hover:border-emerald-400/60"
           >
             <Upload className="h-3.5 w-3.5" />
-            Import JSON
+            Import / Merge JSON
           </button>
           <input
             ref={fileRef}
